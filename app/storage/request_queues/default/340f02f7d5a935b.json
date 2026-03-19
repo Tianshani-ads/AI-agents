@@ -1,0 +1,16 @@
+{
+  "unique_key": "https://www.facebook.com/profile.php?id=61587580508044",
+  "url": "https://www.facebook.com/profile.php?id=61587580508044",
+  "method": "GET",
+  "payload": null,
+  "headers": {},
+  "user_data": {
+    "__crawlee": {
+      "state": 4
+    }
+  },
+  "retry_count": 0,
+  "no_retry": false,
+  "loaded_url": null,
+  "handled_at": "2026-03-19 07:28:15.900197+00:00"
+}

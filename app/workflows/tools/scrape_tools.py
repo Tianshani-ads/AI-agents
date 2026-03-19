@@ -64,7 +64,7 @@ async def fb_page_scrapper(page_url: str) -> List[Dict[str, Any]]:
             posts = []
             
             # Loop through each post container to group its specific text and images
-            # Target last 10 posts
+            # Target at least 5 posts (up to 10)
             for i, article in enumerate(articles[:10]):
                 # Get the text for THIS specific post
                 text_elements = await article.locator('div[dir="auto"]').all_inner_texts()

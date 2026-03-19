@@ -11,12 +11,14 @@ Tools available to this agent:
 The actual LLM binding is stubbed — replace `_build_llm()` with your real
 LLM setup when ready.
 """
-from __future__ import annotations
-
-from langchain_core.messages import AIMessage, HumanMessage
-
+import os
+from dotenv import load_dotenv
+from langchain_google_genai import ChatGoogleGenerativeAI
 from app.workflows.state import WorkflowState
 from app.workflows.tools.analysis_tools import date_tool
+
+# Load environment variables
+load_dotenv()
 
 # All tools this agent can call (exposed for graph wiring / ToolNode)
 ANALYZER_TOOLS = [date_tool]
@@ -24,15 +26,17 @@ ANALYZER_TOOLS = [date_tool]
 
 def _build_llm():
     """
-    Return a tool-bound LLM.
-    Replace this stub with your actual LLM initialisation, e.g.:
-
-        from langchain_openai import ChatOpenAI
-        return ChatOpenAI(model="gpt-4o").bind_tools(ANALYZER_TOOLS)
+    Return a tool-bound Gemini LLM.
     """
-    raise NotImplementedError(
-        "Plug in your LLM inside _build_llm() in agents/analyzer.py"
-    )
+    api_key = os.getenv("google_api_key")
+    if not api_key:
+        raise ValueError("google_api_key not found in environment variables")
+    
+    return ChatGoogleGenerativeAI(
+        model="gemini-3.1-flash-lite-preview",
+        google_api_key=api_key,
+        temperature=0.2
+    ).bind_tools(ANALYZER_TOOLS)
 
 
 def analyzer_agent_node(state: WorkflowState) -> dict:
@@ -51,33 +55,34 @@ def analyzer_agent_node(state: WorkflowState) -> dict:
 
     # Build the prompt message
     prompt_text = (
-        f"Analyse the following scraped data and produce a structured analysis.\n\n"
-        f"Scraped data: {scraped_data}"
+        "You are an expert social media and marketing analyst. "
+        "Your task is to analyze the following scraped data from a Facebook page or website.\n\n"
+        "Please provide a comprehensive analysis covering:\n"
+        "1. **Page Context**: What is this page about? What is its primary mission or purpose?\n"
+        "2. **Niche Identification**: Identify the specific niche this page operates in (e.g., Luxury Fashion, Tech Gadgets, Health & Wellness).\n"
+        "3. **Style Analysis**: Analyze the visual and messaging style. What is the tone (e.g., professional, playful, aggressive, elegant)? "
+        "How do they present their content?\n"
+        "4. **Product Information**: Extract details about any products or services mentioned. Include names, features, and pricing if available.\n"
+        "5. **Audience Engagement**: Based on the posts, who is the target audience?\n\n"
+        f"Scraped data: {scraped_data}\n\n"
+        "Return your analysis in a structured format with clear headings."
     )
     if feedback:
         prompt_text += f"\n\nChecker feedback (revision #{revision_count}): {feedback}"
 
+    from langchain_core.messages import HumanMessage
     messages = state.get("messages", []) + [HumanMessage(content=prompt_text)]
 
     # ── stub: replace with real LLM call ──────────────────────────────────
-    # llm = _build_llm()
-    # response: AIMessage = llm.invoke(messages)
+    llm = _build_llm()
+    response = llm.invoke(messages)
     
-    # "Giving like for now" - a slightly smarter mock
-    fb_results = scraped_data.get("fb", [])
-    if fb_results and isinstance(fb_results, list):
-        page_name = fb_results[0].get("page_name", "Unknown")
-        post_count = fb_results[0].get("posts_count", 0)
-        summary = f"Analyzed Facebook page '{page_name}'. Found {post_count} recent posts. Trending topics include the page's core content and recent updates."
-    else:
-        summary = "No significant data found to analyze."
-        
     analysis_result: dict = {
-        "summary": summary,
+        "summary": response.content,
         "revision": revision_count,
         "status": "ready"
     }
-    print(f"[*] Analysis complete: {summary}")
+    print(f"[*] Analysis complete: {response.content[:100]}...")
     # ──────────────────────────────────────────────────────────────────────
 
     return {
