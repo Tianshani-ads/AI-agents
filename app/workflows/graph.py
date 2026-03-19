@@ -50,6 +50,7 @@ def executor_node(state: WorkflowState) -> dict:
 
     NOTE: Implementation is a stub — graph structure is correct.
     """
+    print("\n--- [Node: executor] ---")
     template_data = state.get("template_data", {})
 
     # TODO: implement execution logic (render template, combine assets, etc.)
@@ -59,6 +60,7 @@ def executor_node(state: WorkflowState) -> dict:
         "template_id": template_data.get("template_id"),
     }
 
+    print(f"[*] Executed template: {generated_content['template_id']}")
     return {"generated_content": generated_content}
 
 
@@ -70,6 +72,7 @@ def post_node(state: WorkflowState) -> dict:
 
     NOTE: Implementation is a stub — graph structure is correct.
     """
+    print("\n--- [Node: post] ---")
     generated_content = state.get("generated_content", {})
 
     # TODO: implement actual posting logic
@@ -78,6 +81,7 @@ def post_node(state: WorkflowState) -> dict:
         "content_preview": str(generated_content)[:200],
     }
 
+    print(f"[*] Post status: {post_result['status']}")
     return {"post_result": post_result}
 
 

@@ -26,23 +26,46 @@ SCRAPER_TOOLS = [
 ]
 
 
-def resource_scrapper_node(state: WorkflowState) -> dict:
+async def resource_scrapper_node(state: WorkflowState) -> dict:
     """
     Resource scrapper node.
 
     Reads configuration / URLs from state and dispatches to the
     appropriate scraping tools.  Returns a partial state update.
-
-    NOTE: Tool logic is NOT yet implemented — this node acts as a
-    structural placeholder that wires inputs → outputs correctly.
     """
-    # Placeholder: in the real implementation you would call the tools and
-    # merge their results into scraped_data.
+    print("\n--- [Node: resource_scrapper] ---")
+    # Extract structural input messages from LangGraph state
+    target_url = None
+    for msg in state.get("messages", []):
+        content = getattr(msg, "content", msg.get("content", "") if isinstance(msg, dict) else "")
+        if "http" in content:
+            target_url = content
+            break
+
+    if not target_url:
+        print("[!] No target URL found in state messages. skipping.")
+        return {
+            "scraped_data": {
+                "fb": None,
+                "instagram": None,
+                "website": None,
+                "trends": None,
+            }
+        }
+
+    print(f"[*] Dispatching FB scraper for {target_url}...")
+    try:
+        fb_data = await fb_page_scrapper.ainvoke({"page_url": target_url})
+    except Exception as e:
+        print(f"[!] Error scraping Facebook: {e}")
+        fb_data = None
+
     scraped_data: dict = {
-        "fb": None,
+        "fb": fb_data,
         "instagram": None,
         "website": None,
         "trends": None,
     }
 
+    print(f"[*] Scrapping complete. Found data for: {[k for k,v in scraped_data.items() if v]}")
     return {"scraped_data": scraped_data}

@@ -52,6 +52,7 @@ def checker_agent_node(state: WorkflowState) -> dict:
 
     NOTE: LLM call is stubbed — the graph routing logic is correct.
     """
+    print("\n--- [Node: checker_agent] ---")
     generated_content = state.get("generated_content", {})
     revision_count = state.get("revision_count", 0)
 
@@ -77,6 +78,7 @@ def checker_agent_node(state: WorkflowState) -> dict:
         review_status = "approved"
         checker_feedback = ""
 
+    print(f"[*] Review status: {review_status}")
     return {
         "messages": messages,
         "review_status": review_status,

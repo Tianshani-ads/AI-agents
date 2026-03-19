@@ -55,6 +55,7 @@ def template_builder_agent_node(state: WorkflowState) -> dict:
 
     NOTE: LLM call is stubbed — the graph structure / routing is correct.
     """
+    print("\n--- [Node: template_builder] ---")
     analysis_result = state.get("analysis_result", {})
 
     prompt_text = (
@@ -68,11 +69,14 @@ def template_builder_agent_node(state: WorkflowState) -> dict:
     # ── stub: replace with real LLM call ──────────────────────────────────
     # llm = _build_llm()
     # response = llm.invoke(messages)
+    
+    summary = analysis_result.get("summary", "generic analysis")
     template_data: dict = {
-        "template_id": "TODO",
-        "text": "TODO: implement template_builder LLM call",
-        "media": None,
+        "template_id": "standard_fb_post_001",
+        "text": f"🚀 AI Insight from Scraped Data: {summary} #Automation #AI",
+        "media": {"type": "image", "url": "https://example.com/generated_asset.png"},
     }
+    print(f"[*] Template built: {template_data['template_id']}")
     # ──────────────────────────────────────────────────────────────────────
 
     return {

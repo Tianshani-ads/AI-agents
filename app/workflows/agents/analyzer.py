@@ -44,6 +44,7 @@ def analyzer_agent_node(state: WorkflowState) -> dict:
 
     NOTE: LLM call is stubbed — the graph structure / routing is correct.
     """
+    print("\n--- [Node: analyzer_agent] ---")
     scraped_data = state.get("scraped_data", {})
     feedback = state.get("checker_feedback", "")
     revision_count = state.get("revision_count", 0)
@@ -61,7 +62,22 @@ def analyzer_agent_node(state: WorkflowState) -> dict:
     # ── stub: replace with real LLM call ──────────────────────────────────
     # llm = _build_llm()
     # response: AIMessage = llm.invoke(messages)
-    analysis_result: dict = {"summary": "TODO: implement analyzer LLM call"}
+    
+    # "Giving like for now" - a slightly smarter mock
+    fb_results = scraped_data.get("fb", [])
+    if fb_results and isinstance(fb_results, list):
+        page_name = fb_results[0].get("page_name", "Unknown")
+        post_count = fb_results[0].get("posts_count", 0)
+        summary = f"Analyzed Facebook page '{page_name}'. Found {post_count} recent posts. Trending topics include the page's core content and recent updates."
+    else:
+        summary = "No significant data found to analyze."
+        
+    analysis_result: dict = {
+        "summary": summary,
+        "revision": revision_count,
+        "status": "ready"
+    }
+    print(f"[*] Analysis complete: {summary}")
     # ──────────────────────────────────────────────────────────────────────
 
     return {
