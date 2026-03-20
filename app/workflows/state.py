@@ -15,6 +15,12 @@ class WorkflowState(TypedDict):
     # Human / AI messages accumulated across the whole graph run.
     # `add_messages` is a reducer that appends instead of overwriting.
     messages: Annotated[list, add_messages]
+    
+    # ── user inputs ────────────────────────────────────────────────────────
+    # Optional image provider by the user.
+    product_image: str | None
+    # Optional description of the desired post style/context.
+    post_description: str | None
 
     # ── scraping stage ─────────────────────────────────────────────────────
     # Raw data gathered by the resource scrapper node.
@@ -39,6 +45,14 @@ class WorkflowState(TypedDict):
     checker_feedback: str
     # How many revision loops have been completed.
     revision_count: int
+
+    # ── interactivity ──────────────────────────────────────────────────────
+    # Whether the user approved the last node's output.
+    user_approval: bool
+    # Optional feedback from the user.
+    user_feedback: str
+    # Name of the last node executed (for routing).
+    last_node: str
 
     # ── post stage ─────────────────────────────────────────────────────────
     # Result / confirmation of the post action.

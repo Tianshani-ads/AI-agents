@@ -31,6 +31,7 @@ Flow (matches the agentic-flow diagram):
 from __future__ import annotations
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.checkpoint.memory import MemorySaver
 
 from app.workflows.agents.analyzer import analyzer_agent_node
 from app.workflows.agents.checker import checker_agent_node
@@ -82,7 +83,18 @@ def post_node(state: WorkflowState) -> dict:
     }
 
     print(f"[*] Post status: {post_result['status']}")
-    return {"post_result": post_result}
+    return {"post_result": post_result, "last_node": "post"}
+
+
+def human_review_node(state: WorkflowState) -> dict:
+    """
+    Human review node.
+    This node serves as an interrupt point.
+    It doesn't do much on its own, but the graph will stop here
+    to wait for 'user_approval' and 'user_feedback' in the state.
+    """
+    print(f"\n--- [Node: human_review] (Reviewing: {state.get('last_node')}) ---")
+    return {}
 
 
 # ── conditional edge router ────────────────────────────────────────────────
@@ -98,6 +110,34 @@ def checker_router(state: WorkflowState) -> str:
     return "post"
 
 
+def human_review_router(state: WorkflowState) -> str:
+    """
+    Route from human_review based on user_approval:
+      • Approved (True) -> Go to the next logical node.
+      • Needs change (False) -> Go back to the 'last_node'.
+    """
+    approved = state.get("user_approval", False)
+    last_node = state.get("last_node")
+
+    if not approved:
+        print(f" [!] User requested changes for {last_node}. Repeating node.")
+        return last_node
+
+    # Define the "next" node mapping
+    next_node_map = {
+        "resource_scrapper": "analyzer_agent",
+        "analyzer_agent": "template_builder_agent",
+        "template_builder_agent": "executor",
+        "executor": "checker_agent",
+        "checker_agent": "post",
+        "post": END
+    }
+
+    next_node = next_node_map.get(last_node, END)
+    print(f" [+] User approved {last_node}. Proceeding to {next_node}.")
+    return next_node
+
+
 # ── graph construction ─────────────────────────────────────────────────────
 
 def build_graph() -> StateGraph:
@@ -111,28 +151,45 @@ def build_graph() -> StateGraph:
     builder.add_node("executor", executor_node)
     builder.add_node("checker_agent", checker_agent_node)
     builder.add_node("post", post_node)
+    builder.add_node("human_review", human_review_node)
 
-    # Linear edges
+    # Linear edges (now routing through human_review)
     builder.add_edge(START, "resource_scrapper")
-    builder.add_edge("resource_scrapper", "analyzer_agent")
-    builder.add_edge("analyzer_agent", "template_builder_agent")
-    builder.add_edge("template_builder_agent", "executor")
-    builder.add_edge("executor", "checker_agent")
+    
+    # After each worker node, go to human_review
+    builder.add_edge("resource_scrapper", "human_review")
+    builder.add_edge("analyzer_agent", "human_review")
+    builder.add_edge("template_builder_agent", "human_review")
+    builder.add_edge("executor", "human_review")
+    # checker_agent already has complex routing, but we'll add human review before it finishes its logic or after?
+    # User said "after EACH node". So even after checker_agent.
+    builder.add_edge("checker_agent", "human_review")
 
-    # Conditional edge from checker_agent
+    # The human_review node routes back or forward
     builder.add_conditional_edges(
-        "checker_agent",
-        checker_router,
+        "human_review",
+        human_review_router,
         {
-            "analyzer_agent": "analyzer_agent",   # revision loop
-            "post": "post",                        # approved → publish
-        },
+            "resource_scrapper": "resource_scrapper",
+            "analyzer_agent": "analyzer_agent",
+            "template_builder_agent": "template_builder_agent",
+            "executor": "executor",
+            "checker_agent": "checker_agent",
+            "post": "post",
+            END: END
+        }
     )
 
     # Terminal edge
     builder.add_edge("post", END)
 
-    return builder.compile()
+    # Persistence
+    checkpointer = MemorySaver()
+
+    return builder.compile(
+        checkpointer=checkpointer,
+        interrupt_before=["human_review"]
+    )
 
 
 # Module-level compiled graph (import this in FastAPI routes / entrypoints)

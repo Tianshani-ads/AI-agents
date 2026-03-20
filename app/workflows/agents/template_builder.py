@@ -1,22 +1,15 @@
-"""
-Template Builder Agent node.
-
-Uses an LLM (with tools) to:
-  1. Choose a suitable template     → template_chooser_tool
-  2. Generate the copy / text       → text_generator_tool
-  3. Generate image / video assets  → prompt_to_gen_image_video_tool
-
-Tools available to this agent:
-  • text_generator_tool
-  • prompt_to_gen_image_video_tool
-  • template_chooser_tool
-
-The actual LLM binding is stubbed — replace `_build_llm()` with your real
-LLM setup when ready.
-"""
-from __future__ import annotations
-
+import os
+import json
+from dotenv import load_dotenv
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage
+
+# Rich components for beautiful terminal output
+from rich.console import Console
+from rich.panel import Panel
+from rich.syntax import Syntax
+from rich.table import Table
+from rich import print as rprint
 
 from app.workflows.state import WorkflowState
 from app.workflows.tools.generation_tools import (
@@ -25,61 +18,114 @@ from app.workflows.tools.generation_tools import (
     text_generator_tool,
 )
 
-# All tools this agent can call (exposed for graph wiring / ToolNode)
+# Initialize Rich Console
+console = Console()
+
+load_dotenv()
+
 TEMPLATE_BUILDER_TOOLS = [
     text_generator_tool,
     prompt_to_gen_image_video_tool,
     template_chooser_tool,
 ]
 
-
 def _build_llm():
-    """
-    Return a tool-bound LLM.
-    Replace this stub with your actual LLM initialisation, e.g.:
-
-        from langchain_openai import ChatOpenAI
-        return ChatOpenAI(model="gpt-4o").bind_tools(TEMPLATE_BUILDER_TOOLS)
-    """
-    raise NotImplementedError(
-        "Plug in your LLM inside _build_llm() in agents/template_builder.py"
-    )
-
+    api_key = os.getenv("google_api_key")
+    if not api_key:
+        raise ValueError("google_api_key not found in environment variables")
+    
+    return ChatGoogleGenerativeAI(
+        model="gemini-3.1-flash-lite-preview",
+        google_api_key=api_key,
+        temperature=0.7 
+    ).bind_tools(TEMPLATE_BUILDER_TOOLS)
 
 def template_builder_agent_node(state: WorkflowState) -> dict:
     """
-    Template builder agent node.
-
-    Reads analysis_result from state, calls the LLM (which may invoke
-    generation tools), and writes template_data.
-
-    NOTE: LLM call is stubbed — the graph structure / routing is correct.
+    Template builder agent node with enhanced terminal logging.
     """
-    print("\n--- [Node: template_builder] ---")
-    analysis_result = state.get("analysis_result", {})
+    # --- UI: Header ---
+    console.print("\n")
+    console.print(Panel.fit("[bold reverse cyan] 🤖 NODE: TEMPLATE BUILDER [/bold reverse cyan]", border_style="cyan"))
 
+    analysis_result = state.get("analysis_result", {})
+    post_description = state.get("post_description", "No description provided.")
+    product_image = state.get("product_image", "No image provided.")
+
+    # --- UI: Input Data Table ---
+    input_table = Table(title="Input Context", show_header=True, header_style="bold magenta")
+    input_table.add_column("Field", style="dim", width=20)
+    input_table.add_column("Content")
+    
+    input_table.add_row("Post Description", post_description[:100] + "..." if len(post_description) > 100 else post_description)
+    input_table.add_row("Product Image", str(product_image))
+    console.print(input_table)
+
+    # Display Analysis Result as Highlighted JSON
+    console.print("[bold yellow]Analysis Result Detail:[/bold yellow]")
+    analysis_json = json.dumps(analysis_result, indent=2)
+    console.print(Syntax(analysis_json, "json", theme="monokai", background_color="default"))
+
+    # --- Prompt Construction ---
     prompt_text = (
-        f"Based on the following analysis, choose a template, generate the post "
-        f"text, and create any required image or video assets.\n\n"
-        f"Analysis: {analysis_result}"
+        "You are a creative content creator and social media manager. "
+        "Your goal is to create a high-quality post template.\n\n"
+        "Be as short as possible. "
+    )   
+    
+    if post_description:
+        prompt_text += f"USER'S POST GOAL/DESCRIPTION: {post_description}\n\n"
+    if product_image:
+        prompt_text += f"USER'S PRODUCT IMAGE: {product_image}\n\n"
+
+    prompt_text += (
+        f"ANALYSIS OF THE PAGE/NICHE: {analysis_result}\n\n"
+        "1. Choose a Template | 2. Generate Post Text | 3. Generate Assets\n"
+        "Use the available tools to finalize your decisions."
     )
 
     messages = state.get("messages", []) + [HumanMessage(content=prompt_text)]
 
-    # ── stub: replace with real LLM call ──────────────────────────────────
-    # llm = _build_llm()
-    # response = llm.invoke(messages)
+    # --- LLM Invocation ---
+    with console.status("[bold green]Agent is thinking and calling tools...", spinner="dots"):
+        llm = _build_llm()
+        response = llm.invoke(messages)
     
-    summary = analysis_result.get("summary", "generic analysis")
+    # --- UI: Display Tool Calls (If any) ---
+    if response.tool_calls:
+        for tool in response.tool_calls:
+            console.print(Panel(
+                f"[bold white]Tool:[/bold white] [green]{tool['name']}[/green]\n"
+                f"[bold white]Args:[/bold white] {json.dumps(tool['args'], indent=2)}",
+                title="🔧 Tool Call Detected",
+                border_style="orange3"
+            ))
+
+    # --- UI: Final LLM Text Content ---
+    if response.content:
+        # Ensure content is a string (Gemini can return a list of parts)
+        display_content = response.content
+        if isinstance(display_content, list):
+            display_content = "".join([part.get("text", "") if isinstance(part, dict) else str(part) for part in display_content])
+            
+        console.print(Panel(
+            display_content,
+            title="[bold green]LLM Final Copy[/bold green]",
+            border_style="green",
+            padding=(1, 2)
+        ))
+
     template_data: dict = {
         "template_id": "standard_fb_post_001",
-        "text": f"🚀 AI Insight from Scraped Data: {summary} #Automation #AI",
-        "media": {"type": "image", "url": "https://example.com/generated_asset.png"},
+        "text": response.content,
+        "media": {"type": "image", "url": product_image} if product_image else {"type": "image", "url": "https://example.com/generated_asset.png"},
+        "analysis_ref": str(analysis_result.get("summary", ""))[:100]
     }
-    print(f"[*] Template built: {template_data['template_id']}")
-    # ──────────────────────────────────────────────────────────────────────
+    
+    console.print("[bold blue]✓[/bold blue] Template state updated.\n")
 
     return {
-        "messages": messages,
+        "messages": messages + [response],
         "template_data": template_data,
+        "last_node": "template_builder_agent",
     }

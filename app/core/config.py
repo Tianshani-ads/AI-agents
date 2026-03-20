@@ -1,5 +1,8 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List
+from dotenv import load_dotenv
+load_dotenv()
+import os
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Tianshani API"
@@ -9,6 +12,7 @@ class Settings(BaseSettings):
     ALLOWED_HOSTS: List[str] = ["*"]
     
     OPENAI_API_KEY: str = "your-api-key"
+    google_api_key: str = os.getenv("google_api_key")
     
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=True)
 

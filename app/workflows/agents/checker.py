@@ -84,4 +84,5 @@ def checker_agent_node(state: WorkflowState) -> dict:
         "review_status": review_status,
         "checker_feedback": checker_feedback,
         "revision_count": revision_count + (1 if review_status == "needs_revision" else 0),
+        "last_node": "checker_agent",
     }

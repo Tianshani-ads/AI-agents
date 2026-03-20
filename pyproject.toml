@@ -14,6 +14,7 @@ dependencies = [
     "uvicorn>=0.29.0",
     "crawlee[playwright]>=1.5.0",
     "langchain-google-genai",
+    "rich>=14.3.3",
 ]
 
 [build-system]

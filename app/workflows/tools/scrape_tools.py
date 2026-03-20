@@ -19,7 +19,7 @@ async def fb_page_scrapper(page_url: str) -> List[Dict[str, Any]]:
     extracted_data = []
 
     crawler = PlaywrightCrawler(
-        max_requests_per_crawl=5,
+        max_requests_per_crawl=10,
         headless=True,
         browser_type='chromium'
     )
@@ -51,7 +51,7 @@ async def fb_page_scrapper(page_url: str) -> List[Dict[str, Any]]:
             # --- Scroll down to load more posts ---
             # To get 10 posts, we probably need a few scrolls.
             print("[*] Scrolling to load more posts...")
-            for _ in range(3):
+            for _ in range(15):
                 await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
                 await asyncio.sleep(2) # Wait for content to load
 
@@ -64,8 +64,8 @@ async def fb_page_scrapper(page_url: str) -> List[Dict[str, Any]]:
             posts = []
             
             # Loop through each post container to group its specific text and images
-            # Target at least 5 posts (up to 10)
-            for i, article in enumerate(articles[:10]):
+            # Target at least 10 posts (up to 15)
+            for i, article in enumerate(articles[:15]):
                 # Get the text for THIS specific post
                 text_elements = await article.locator('div[dir="auto"]').all_inner_texts()
                 post_text = "\n".join([t.strip() for t in text_elements if t.strip()])

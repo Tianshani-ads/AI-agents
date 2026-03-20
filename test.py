@@ -163,6 +163,8 @@ async def main() -> None:
     # The LangGraph StateGraph will populate the 'messages' array with the HumanMessage.
     initial_state = {
         "messages": [HumanMessage(content=target_url)],
+        "product_image": "https://example.com/product.jpg",
+        "post_description": "I want a post about a new luxury watch with a focus on elegance.",
         "scraped_data": {},
         "analysis_result": {},
         "template_data": {},
