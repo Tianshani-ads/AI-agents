@@ -1,7 +1,7 @@
 from passlib.context import CryptContext
 from jose import jwt
 from datetime import datetime, timedelta
-from app.config import settings
+from app.auth.config import settings
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
