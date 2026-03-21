@@ -1,56 +1,63 @@
-import asyncio
-import os
-from dotenv import load_dotenv
-from app.workflows.agents.analyzer import analyzer_agent_node
-from app.workflows.agents.template_builder import template_builder_agent_node
-from langchain_core.messages import HumanMessage
+import requests
+from urllib.parse import urlparse
 
-load_dotenv()
+def extract_username(url):
+    return urlparse(url).path.strip('/').split('/')[0]
 
-async def verify():
-    print("=== Agent Verification Test [VERBOSE] ===")
+def scrape_ig_with_proxy(page_url):
+    username = extract_username(page_url)
+    api_url = f"https://www.instagram.com/api/v1/users/web_profile_info/?username={username}"
     
-    # Mock state
-    initial_state = {
-        "messages": [HumanMessage(content="https://www.facebook.com/zuck")],
-        "product_image": "https://example.com/luxury_watch.jpg",
-        "post_description": "I want a post about a new luxury watch with a focus on elegance and timeless style.",
-        "scraped_data": {
-            "fb": {
-                "url": "https://www.facebook.com/zuck",
-                "page_name": "Mark Zuckerberg",
-                "posts_count": 2,
-                "posts": [
-                    {"id": 1, "text": "Metaphysical reflections on the future of VR..."},
-                    {"id": 2, "text": "Family time at the ranch."}
-                ]
-            }
-        },
-        "analysis_result": {},
-        "template_data": {},
-        "generated_content": {},
-        "review_status": "",
-        "checker_feedback": "",
-        "revision_count": 0,
-        "post_result": {},
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36",
+        "accept": "*/*",
+        "x-ig-app-id": "936619743392459", 
+    }
+    
+    # 1. Define your proxy details here
+    # Format: http://USERNAME:PASSWORD@PROXY_IP:PORT
+    proxy_url = "http://your_proxy_user:your_proxy_pass@us.proxyprovider.com:8000"
+    
+    proxies = {
+        "http": proxy_url,
+        "https": proxy_url
     }
 
-    print("\n--- Testing analyzer_agent_node [START] ---")
     try:
-        result_analyzer = analyzer_agent_node(initial_state)
-        print(f"--- Testing analyzer_agent_node [DONE] ---")
-        print(f"Analysis result summary: {result_analyzer['analysis_result']['summary'][:200]}...")
+        # 2. Pass the proxies dictionary to the request
+        # We also add a timeout so it doesn't hang forever if the proxy is slow
+        response = requests.get(
+            api_url, 
+            headers=headers, 
+            proxies=proxies, 
+            timeout=10 
+        )
         
-        # Update state with analysis result
-        state_after_analyzer = {**initial_state, **result_analyzer}
+        if response.status_code == 429:
+            return {"error": "Proxy IP is also blocked. The proxy provider needs to rotate to a new IP."}
+        elif response.status_code != 200:
+            return {"error": f"HTTP Status: {response.status_code}"}
+            
+        data = response.json()
+        user_data = data.get("data", {}).get("user", {})
         
-        print("\n--- Testing template_builder_agent_node [START] ---")
-        result_template = template_builder_agent_node(state_after_analyzer)
-        print(f"--- Testing template_builder_agent_node [DONE] ---")
-        print(f"Template built text: {result_template['template_data']['text'][:200]}...")
-        print(f"Template media: {result_template['template_data']['media']}")
-    except Exception as e:
-        print(f"ERROR during node execution: {e}")
+        if not user_data:
+            return {"error": "User not found."}
+            
+        return {
+            "username": user_data.get("username"),
+            "followers": user_data.get("edge_followed_by", {}).get("count"),
+            "success": True
+        }
 
+    except requests.exceptions.ProxyError:
+        return {"error": "Failed to connect to the proxy."}
+    except requests.exceptions.Timeout:
+        return {"error": "The proxy connection timed out."}
+
+# --- Testing ---
 if __name__ == "__main__":
-    asyncio.run(verify())
+    target_url = "https://www.instagram.com/natgeo/"
+    print("Attempting to scrape via proxy...")
+    result = scrape_ig_with_proxy(target_url)
+    print(result)

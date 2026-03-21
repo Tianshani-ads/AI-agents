@@ -40,9 +40,108 @@ def _build_llm():
         temperature=0.7 
     ).bind_tools(TEMPLATE_BUILDER_TOOLS)
 
+def _build_text_generation_prompt(analysis_result: dict, post_description: str, product_image: str) -> str:
+    """
+    Build a specialized prompt for generating engaging post title and text
+    that perfectly matches the page style and product characteristics.
+    """
+    prompt = (
+        "You are an expert copywriter and social media strategist specializing in creating viral, "
+        "highly engaging social media content.\n\n"
+        
+        "YOUR TASK: Create the perfect post title and body text that will resonate with the target audience, "
+        "align with the page's voice/style, and highlight the product's unique value proposition.\n\n"
+        
+        "=== PAGE & NICHE ANALYSIS ===\n"
+        f"{json.dumps(analysis_result, indent=2)}\n\n"
+        
+        "=== PRODUCT/OFFER DETAILS ===\n"
+        f"Description: {post_description}\n"
+        f"Product Visual: {product_image}\n\n"
+        
+        "=== CONTENT REQUIREMENTS ===\n"
+        "1. TITLE (hook): Compelling 5-12 word title that stops the scroll\n"
+        "2. BODY TEXT: 2-3 paragraphs that:\n"
+        "   - Mirror the tone/style of top posts in this niche (based on analysis)\n"
+        "   - Speak directly to the audience's pain points or desires\n"
+        "   - Highlight the unique benefit of the product\n"
+        "   - Include soft CTA or engagement elements\n"
+        "3. HASHTAGS: 5-8 relevant hashtags specific to this niche\n\n"
+        
+        "=== BRAND/STYLE GUIDELINES ===\n"
+        f"- Audience tone: {analysis_result.get('tone_style', 'Professional and engaging')}\n"
+        f"- Content category: {analysis_result.get('content_category', 'General')}\n"
+        f"- Common themes: {json.dumps(analysis_result.get('popular_themes', []), indent=2)}\n\n"
+        
+        "=== OUTPUT FORMAT ===\n"
+        "Respond with ONLY valid JSON:\n"
+        "{\n"
+        '  "title": "Your catchy title here",\n'
+        '  "body": "Your full body text here",\n'
+        '  "hashtags": ["tag1", "tag2", ...],\n'
+        '  "reasoning": "Brief explanation of why this will resonate"\n'
+        "}"
+    )
+    return prompt
+
+
+def _build_image_generation_prompt(analysis_result: dict, post_description: str, product_image: str) -> str:
+    """
+    Build a specialized prompt for generating detailed image/video generation instructions
+    that create visually stunning assets matching the product and niche aesthetic.
+    """
+    prompt = (
+        "You are an expert creative director specializing in generating detailed visual briefs "
+        "for AI image and video generation tools.\n\n"
+        
+        "YOUR TASK: Create precise, evocative descriptions for image/video generation that will produce "
+        "stunning, on-brand visuals matching the product and niche aesthetic.\n\n"
+        
+        "=== NICHE VISUAL STYLE ANALYSIS ===\n"
+        f"{json.dumps(analysis_result, indent=2)}\n\n"
+        
+        "=== PRODUCT DETAILS ===\n"
+        f"Product Description: {post_description}\n"
+        f"Reference Image: {product_image}\n\n"
+        
+        "=== VISUAL GENERATION BRIEF ===\n"
+        "Create two generation prompts:\n\n"
+        
+        "1. IMAGE PROMPT:\n"
+        "   - Professional studio quality aesthetic matching the niche\n"
+        "   - Color palette: {analyze from niche analysis}\n"
+        "   - Composition: Product-focused with lifestyle/context elements\n"
+        "   - Style: {based on analysis_result['visual_style']}\n"
+        "   - Lighting: Professional and flattering\n"
+        "   - Include: Product, audience context, brand elements\n\n"
+        
+        "2. VIDEO PROMPT (30-60 second reel concept):\n"
+        "   - Hook (first 3 seconds): Immediate visual attraction\n"
+        "   - Middle (3-15 seconds): Product showcase with transformation/benefit\n"
+        "   - Close (15+ seconds): CTA and visual resolution\n"
+        "   - Transitions: Smooth, modern, platform-appropriate\n"
+        "   - Audio cues (describe): Trending sounds from this niche\n\n"
+        
+        "=== AESTHETIC REQUIREMENTS ===\n"
+        f"- Visual trend: {analysis_result.get('visual_trends', 'Modern and clean')}\n"
+        f"- Dominant colors: {json.dumps(analysis_result.get('color_palette', []), indent=2)}\n"
+        f"- Audience demographics: {json.dumps(analysis_result.get('audience_demographics', {}), indent=2)}\n\n"
+        
+        "=== OUTPUT FORMAT ===\n"
+        "Respond with ONLY valid JSON:\n"
+        "{\n"
+        '  "image_prompt": "Detailed image generation prompt here (150-200 words)",\n'
+        '  "video_prompt": "Detailed video generation prompt here (200-300 words)",\n'
+        '  "visual_reasoning": "Why this aesthetic matches the niche and product",\n'
+        '  "color_notes": "Key color palette and why"\n'
+        "}"
+    )
+    return prompt
+
+
 def template_builder_agent_node(state: WorkflowState) -> dict:
     """
-    Template builder agent node with enhanced terminal logging.
+    Template builder agent node with enhanced terminal logging and dual-prompt strategy.
     """
     # --- UI: Header ---
     console.print("\n")
@@ -66,22 +165,24 @@ def template_builder_agent_node(state: WorkflowState) -> dict:
     analysis_json = json.dumps(analysis_result, indent=2)
     console.print(Syntax(analysis_json, "json", theme="monokai", background_color="default"))
 
-    # --- Prompt Construction ---
-    prompt_text = (
-        "You are a creative content creator and social media manager. "
-        "Your goal is to create a high-quality post template.\n\n"
-        "Be as short as possible. "
-    )   
+    # --- Build Two Specialized Prompts ---
+    text_prompt = _build_text_generation_prompt(analysis_result, post_description, product_image)
+    image_video_prompt = _build_image_generation_prompt(analysis_result, post_description, product_image)
     
-    if post_description:
-        prompt_text += f"USER'S POST GOAL/DESCRIPTION: {post_description}\n\n"
-    if product_image:
-        prompt_text += f"USER'S PRODUCT IMAGE: {product_image}\n\n"
-
-    prompt_text += (
-        f"ANALYSIS OF THE PAGE/NICHE: {analysis_result}\n\n"
-        "1. Choose a Template | 2. Generate Post Text | 3. Generate Assets\n"
-        "Use the available tools to finalize your decisions."
+    # --- Create collaborative prompt for template chooser ---
+    prompt_text = (
+        "You are a creative director orchestrating the creation of perfect social media content.\n\n"
+        "=== STAGE 1: POST TEXT & TITLE ===\n"
+        f"{text_prompt}\n\n"
+        
+        "=== STAGE 2: VISUAL ASSETS (Image/Video) ===\n"
+        f"{image_video_prompt}\n\n"
+        
+        "=== YOUR INSTRUCTIONS ===\n"
+        "1. First, generate the perfect post text and title using the text generation strategy\n"
+        "2. Then, generate detailed visual prompts for matching image/video assets\n"
+        "3. Use the provided tools to create each component\n"
+        "4. Ensure all outputs work together as a cohesive, high-converting post"
     )
 
     messages = state.get("messages", []) + [HumanMessage(content=prompt_text)]
